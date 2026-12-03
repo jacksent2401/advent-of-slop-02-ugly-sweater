@@ -486,16 +486,12 @@ export function renderSweater(ctx: CanvasRenderingContext2D, state: SweaterState
   raglan();
   // Mismatched sleeves keep their own hue.
   if (state.mismatched) {
-    const body = bodyPath();
     for (const s of SLEEVES) {
       const sp = sleevePath(s);
-      // Even-odd clip of body + sleeve: the overlap (sleeve cap over the
-      // body) is cut out, so the body stays on top and no cap edge shows.
-      const clip = new Path2D();
-      clip.addPath(body);
-      clip.addPath(sp);
+      // Clip to the silhouette so the sleeve cap edge never pokes past the
+      // outline; the overlap stays filled and the body repaint below covers it.
       ctx.save();
-      ctx.clip(clip, 'evenodd');
+      ctx.clip(silhouette);
       const sl = ctx.createLinearGradient(s.ax, s.ay, s.bx, s.by);
       sl.addColorStop(0, hsl(state.sleeveHue, 65, 45));
       sl.addColorStop(1, hsl(state.sleeveHue, 65, 36));
