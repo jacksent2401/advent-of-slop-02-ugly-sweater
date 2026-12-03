@@ -68,10 +68,10 @@ export function uglinessLabel(score: number): string {
 }
 
 // Sweater geometry.
-const BODY = { x: 200, y: 150, w: 240, h: 510 };
+const BODY = { x: 160, y: 150, w: 320, h: 510 };
 const SLEEVES = [
-  { ax: 215, ay: 190, bx: 120, by: 430 },
-  { ax: 425, ay: 190, bx: 520, by: 430 },
+  { ax: 185, ay: 190, bx: 80, by: 440 },
+  { ax: 455, ay: 190, bx: 560, by: 440 },
 ];
 const SLEEVE_W = 70;
 
@@ -88,22 +88,46 @@ function textWidth(text: string, font: string, size: number): number {
   return measureCtx.measureText(text).width;
 }
 
+function sleevePath(s: (typeof SLEEVES)[number]): Path2D {
+  const p = new Path2D();
+  const dx = s.bx - s.ax;
+  const dy = s.by - s.ay;
+  const len = Math.hypot(dx, dy);
+  const nx = -dy / len;
+  const ny = dx / len;
+  const hw = SLEEVE_W / 2;
+  p.moveTo(s.ax + nx * hw, s.ay + ny * hw);
+  p.lineTo(s.bx + nx * hw, s.by + ny * hw);
+  p.arc(s.bx, s.by, hw, Math.atan2(ny, nx), Math.atan2(-ny, -nx), true);
+  p.lineTo(s.ax - nx * hw, s.ay - ny * hw);
+  p.closePath();
+  return p;
+}
+
+function bodyPath(): Path2D {
+  const p = new Path2D();
+  const { x, y, w, h } = BODY;
+  const cx = x + w / 2;
+  const neckHalf = 45;
+  p.moveTo(x, y + 26);
+  p.quadraticCurveTo(x, y, x + 18, y); // left shoulder
+  p.lineTo(cx - neckHalf, y);
+  p.quadraticCurveTo(cx, y + 26, cx + neckHalf, y); // neckline dip
+  p.lineTo(x + w - 18, y);
+  p.quadraticCurveTo(x + w, y, x + w, y + 26); // right shoulder
+  p.quadraticCurveTo(x + w + 8, y + 110, x + w - 8, y + h - 24); // right side, gentle flare
+  p.quadraticCurveTo(x + w - 8, y + h, x + w - 26, y + h);
+  p.lineTo(x + 26, y + h);
+  p.quadraticCurveTo(x + 8, y + h, x + 8, y + h - 24);
+  p.quadraticCurveTo(x - 8, y + 110, x, y + 26); // left side
+  p.closePath();
+  return p;
+}
+
 function silhouettePath(): Path2D {
   const p = new Path2D();
-  p.roundRect(BODY.x, BODY.y, BODY.w, BODY.h, 18);
-  for (const s of SLEEVES) {
-    const dx = s.bx - s.ax;
-    const dy = s.by - s.ay;
-    const len = Math.hypot(dx, dy);
-    const nx = -dy / len;
-    const ny = dx / len;
-    const hw = SLEEVE_W / 2;
-    p.moveTo(s.ax + nx * hw, s.ay + ny * hw);
-    p.lineTo(s.bx + nx * hw, s.by + ny * hw);
-    p.arc(s.bx, s.by, hw, Math.atan2(ny, nx), Math.atan2(-ny, -nx), true);
-    p.lineTo(s.ax - nx * hw, s.ay - ny * hw);
-    p.closePath();
-  }
+  p.addPath(bodyPath());
+  for (const s of SLEEVES) p.addPath(sleevePath(s));
   return p;
 }
 
@@ -414,7 +438,8 @@ export function renderSweater(ctx: CanvasRenderingContext2D, state: SweaterState
     const y = BODY.y - 10 + row * 14;
     const offset = row % 2 === 0 ? 0 : 6;
     for (let x = BODY.x - 100; x < BODY.x + BODY.w + 100; x += 12) {
-      const light = 38 + rnd() * 12;
+      // Stitches follow the fabric's vertical gradient, so the knit reads as one woven piece.
+      const light = 37 + (1 - (y - BODY.y) / BODY.h) * 11 + rnd() * 12;
       ctx.strokeStyle = hsl(state.baseHue, 60, light);
       ctx.globalAlpha = 0.35 + rnd() * 0.4;
       ctx.lineWidth = 1.5 + rnd();
@@ -431,23 +456,25 @@ export function renderSweater(ctx: CanvasRenderingContext2D, state: SweaterState
   // Mismatched sleeves keep their own hue.
   if (state.mismatched) {
     for (const s of SLEEVES) {
-      ctx.save();
-      ctx.strokeStyle = hsl(state.sleeveHue, 60, 45);
+      const sp = sleevePath(s);
+      const sl = ctx.createLinearGradient(s.ax, s.ay, s.bx, s.by);
+      sl.addColorStop(0, hsl(state.sleeveHue, 65, 45));
+      sl.addColorStop(1, hsl(state.sleeveHue, 65, 36));
+      ctx.fillStyle = sl;
+      ctx.fill(sp);
+      // Soft seam where the sleeve meets the body.
       const dx = s.bx - s.ax;
       const dy = s.by - s.ay;
       const len = Math.hypot(dx, dy);
       const nx = -dy / len;
       const ny = dx / len;
       const hw = SLEEVE_W / 2;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+      ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.moveTo(s.ax + nx * hw, s.ay + ny * hw);
-      ctx.lineTo(s.bx + nx * hw, s.by + ny * hw);
-      ctx.lineTo(s.bx - nx * hw, s.by - ny * hw);
       ctx.lineTo(s.ax - nx * hw, s.ay - ny * hw);
-      ctx.closePath();
-      ctx.fillStyle = hsl(state.sleeveHue, 65, 42);
-      ctx.fill();
-      ctx.restore();
+      ctx.stroke();
     }
   }
   // Pilling.
@@ -461,7 +488,7 @@ export function renderSweater(ctx: CanvasRenderingContext2D, state: SweaterState
   // Vignette: darkens toward every edge (body and sleeves) for volume.
   const cx = BODY.x + BODY.w / 2;
   const cy = BODY.y + BODY.h / 2;
-  const vig = ctx.createRadialGradient(cx, cy, 120, cx, cy, 420);
+  const vig = ctx.createRadialGradient(cx, cy, 120, cx, cy, 500);
   vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
   vig.addColorStop(1, 'rgba(0, 0, 0, 0.28)');
   ctx.fillStyle = vig;
@@ -482,17 +509,21 @@ export function renderSweater(ctx: CanvasRenderingContext2D, state: SweaterState
   ctx.restore();
 
   // Collar.
+  const neckHalf = 45;
+  const cx0 = BODY.x + BODY.w / 2 - neckHalf;
+  const cx1 = BODY.x + BODY.w / 2 + neckHalf;
   ctx.save();
   ctx.strokeStyle = hsl(state.baseHue, 55, 30);
   ctx.lineWidth = 14;
   ctx.beginPath();
-  ctx.moveTo(272, 152);
-  ctx.quadraticCurveTo(320, 178, 368, 152);
+  ctx.moveTo(cx0, BODY.y + 2);
+  ctx.quadraticCurveTo(BODY.x + BODY.w / 2, BODY.y + 28, cx1, BODY.y + 2);
   ctx.stroke();
   ctx.lineWidth = 3;
-  for (let x = 276; x <= 364; x += 8) {
-    const t = (x - 272) / 96;
-    const y = 152 + Math.sin(t * Math.PI) * 24;
+  const neckSpan = cx1 - cx0;
+  for (let x = cx0 + 4; x <= cx1 - 4; x += 8) {
+    const t = (x - cx0) / neckSpan;
+    const y = (1 - t) * (1 - t) * (BODY.y + 2) + 2 * (1 - t) * t * (BODY.y + 28) + t * t * (BODY.y + 2);
     ctx.beginPath();
     ctx.moveTo(x, y - 7);
     ctx.lineTo(x, y + 7);
@@ -512,14 +543,34 @@ export function renderSweater(ctx: CanvasRenderingContext2D, state: SweaterState
   }
   ctx.restore();
 
+  // Cuff ribbing at the end of each sleeve.
+  ctx.save();
+  ctx.lineWidth = 3;
+  for (const s of SLEEVES) {
+    const dx = s.bx - s.ax;
+    const dy = s.by - s.ay;
+    const len = Math.hypot(dx, dy);
+    const nx = -dy / len;
+    const ny = dx / len;
+    ctx.strokeStyle = hsl(state.mismatched ? state.sleeveHue : state.baseHue, 55, 30);
+    const hw = SLEEVE_W / 2 - 6;
+    ctx.beginPath();
+    ctx.moveTo(s.bx + nx * hw, s.by + ny * hw);
+    ctx.lineTo(s.bx - nx * hw, s.by - ny * hw);
+    ctx.stroke();
+  }
+  ctx.restore();
+
   // Outline: wide soft pass under a thin crisp one, so the edge looks
   // stitched rather than vector-drawn.
   ctx.save();
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.15)';
   ctx.lineWidth = 9;
-  ctx.stroke(silhouette);
+  ctx.stroke(bodyPath());
+  for (const s of SLEEVES) ctx.stroke(sleevePath(s));
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
   ctx.lineWidth = 2;
-  ctx.stroke(silhouette);
+  ctx.stroke(bodyPath());
+  for (const s of SLEEVES) ctx.stroke(sleevePath(s));
   ctx.restore();
 }
