@@ -1,32 +1,19 @@
-# My Advent of AI Slop entry
+# Ugly sweater
 
-A template for [Advent of AI Slop](https://advent-of-slop.quesma.com): one small web page a day, 1 to 24 December
-2026, built with any AI tool and published on your own GitHub Pages. One copy of this template per day.
+Day 2 of [Advent of AI Slop](https://advent-of-slop.quesma.com): a generator for procedurally rendered ugly Christmas sweaters.
 
-1. **Use this template** (the green button above) to make your own copy. Owner: you. Visibility: public. Name: the
-   one shown behind the day's door, such as `advent-of-slop-01-living-fishtank`.
-2. Switch on publishing, as below.
-3. Tell your coding agent what you want to build, and give it the instructions shown next to the day's idea.
+- Every sweater is a fresh random seed — base hue, motifs, pilling, distortion.
+- **Ugliness level 1–5**: more motifs, more sparkle, more hue clash.
+- An **ugliness meter** scores the result from 0 to 100, with a verdict ranging from *Tasteful* to *A crime against Christmas*.
+- **Download** the sweater as a PNG.
 
-## Publishing
+Pure canvas 2D, no libraries, no external assets — every motif (reindeer, snowflake, tree, snowman, candy cane, bell, Santa, text) is drawn with paths.
 
-Every push to `main` publishes the page at `https://<you>.github.io/<repository>/`. GitHub needs it switched on
-once per repository:
+## Sources
 
-- **Settings > Pages > Source: GitHub Actions**
-- or, with the GitHub CLI: `gh api -X POST "repos/{owner}/{repo}/pages" -f build_type=workflow`
+None. Everything is drawn procedurally in the browser.
 
-If a "Publish" run failed before that, open it in the **Actions** tab and press **Re-run all jobs**.
+## How it was made
 
-## More
-
-Step by step, from no GitHub account at all: [how to start](https://advent-of-slop.quesma.com/start/).
-
-It is Vite and TypeScript with pnpm, and a workflow that publishes every push to `main`. What you build is yours
-to choose. Details for you and your agent: [AGENTS.md](AGENTS.md).
-
-```sh
-pnpm install
-pnpm dev      # http://localhost:5173/
-pnpm build
-```
+Built with Qwen 3.8 27B (smtek/Qwen3.8-27B:Q3_K_M) driving a coding agent (pi), on a Vite + TypeScript + pnpm starter.
+No external assets: the whole sweater is generated and drawn at runtime.
