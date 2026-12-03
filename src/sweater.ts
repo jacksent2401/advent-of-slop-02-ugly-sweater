@@ -70,8 +70,8 @@ export function uglinessLabel(score: number): string {
 // Sweater geometry.
 const BODY = { x: 160, y: 150, w: 320, h: 510 };
 const SLEEVES = [
-  { ax: 185, ay: 190, bx: 80, by: 440 },
-  { ax: 455, ay: 190, bx: 560, by: 440 },
+  { ax: 185, ay: 205, bx: 80, by: 445 },
+  { ax: 455, ay: 205, bx: 560, by: 445 },
 ];
 const SLEEVE_W = 70;
 
@@ -108,20 +108,30 @@ function bodyPath(): Path2D {
   const p = new Path2D();
   const { x, y, w, h } = BODY;
   const cx = x + w / 2;
-  const neckHalf = 45;
-  p.moveTo(x, y + 26);
-  p.quadraticCurveTo(x, y, x + 18, y); // left shoulder
-  p.lineTo(cx - neckHalf, y);
-  p.quadraticCurveTo(cx, y + 26, cx + neckHalf, y); // neckline dip
-  p.lineTo(x + w - 18, y);
-  p.quadraticCurveTo(x + w, y, x + w, y + 26); // right shoulder
-  p.quadraticCurveTo(x + w + 8, y + 110, x + w - 8, y + h - 24); // right side, gentle flare
-  p.quadraticCurveTo(x + w - 8, y + h, x + w - 26, y + h);
-  p.lineTo(x + 26, y + h);
-  p.quadraticCurveTo(x + 8, y + h, x + 8, y + h - 24);
-  p.quadraticCurveTo(x - 8, y + 110, x, y + 26); // left side
+  const neckHalf = 50;
+  const shY = y + 36; // shoulder tips sit below the neck — sloped shoulders
+  p.moveTo(x, shY);
+  p.quadraticCurveTo(x + 45, y - 8, cx - neckHalf, y); // left shoulder slope
+  p.quadraticCurveTo(cx, y + 30, cx + neckHalf, y); // neckline dip
+  p.quadraticCurveTo(x + w - 45, y - 8, x + w, shY); // right shoulder slope
+  p.quadraticCurveTo(x + w + 5, y + 160, x + w - 10, y + h - 22); // right side: chest bow, then taper
+  p.quadraticCurveTo(x + w - 10, y + h, x + w - 32, y + h);
+  p.lineTo(x + 32, y + h);
+  p.quadraticCurveTo(x + 10, y + h, x + 10, y + h - 22);
+  p.quadraticCurveTo(x - 5, y + 160, x, shY); // left side
   p.closePath();
   return p;
+}
+
+// Raglan seam: diagonal from the collar edge down to the underarm.
+function raglanSeam(s: (typeof SLEEVES)[number]): { x1: number; y1: number; cx: number; cy: number; x2: number; y2: number } {
+  const cx0 = BODY.x + BODY.w / 2;
+  const left = s.ax < cx0;
+  const x1 = cx0 + (left ? -50 : 50);
+  const y1 = BODY.y + 4;
+  const x2 = s.ax + (left ? 14 : -14);
+  const y2 = s.ay + 30;
+  return { x1, y1, cx: (x1 + x2) / 2 + (left ? -12 : 12), cy: (y1 + y2) / 2 + 18, x2, y2 };
 }
 
 function silhouettePath(): Path2D {
@@ -453,6 +463,18 @@ export function renderSweater(ctx: CanvasRenderingContext2D, state: SweaterState
     }
   }
   ctx.globalAlpha = 1;
+  // Raglan seams: collar edge to underarm, so sleeves read as set-in pieces.
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.16)';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  for (const s of SLEEVES) {
+    const r = raglanSeam(s);
+    ctx.beginPath();
+    ctx.moveTo(r.x1, r.y1);
+    ctx.quadraticCurveTo(r.cx, r.cy, r.x2, r.y2);
+    ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
   // Mismatched sleeves keep their own hue.
   if (state.mismatched) {
     for (const s of SLEEVES) {
@@ -509,7 +531,7 @@ export function renderSweater(ctx: CanvasRenderingContext2D, state: SweaterState
   ctx.restore();
 
   // Collar.
-  const neckHalf = 45;
+  const neckHalf = 50;
   const cx0 = BODY.x + BODY.w / 2 - neckHalf;
   const cx1 = BODY.x + BODY.w / 2 + neckHalf;
   ctx.save();
@@ -517,13 +539,13 @@ export function renderSweater(ctx: CanvasRenderingContext2D, state: SweaterState
   ctx.lineWidth = 14;
   ctx.beginPath();
   ctx.moveTo(cx0, BODY.y + 2);
-  ctx.quadraticCurveTo(BODY.x + BODY.w / 2, BODY.y + 28, cx1, BODY.y + 2);
+  ctx.quadraticCurveTo(BODY.x + BODY.w / 2, BODY.y + 30, cx1, BODY.y + 2);
   ctx.stroke();
   ctx.lineWidth = 3;
   const neckSpan = cx1 - cx0;
   for (let x = cx0 + 4; x <= cx1 - 4; x += 8) {
     const t = (x - cx0) / neckSpan;
-    const y = (1 - t) * (1 - t) * (BODY.y + 2) + 2 * (1 - t) * t * (BODY.y + 28) + t * t * (BODY.y + 2);
+    const y = (1 - t) * (1 - t) * (BODY.y + 2) + 2 * (1 - t) * t * (BODY.y + 30) + t * t * (BODY.y + 2);
     ctx.beginPath();
     ctx.moveTo(x, y - 7);
     ctx.lineTo(x, y + 7);
