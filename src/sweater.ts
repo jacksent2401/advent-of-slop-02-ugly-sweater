@@ -100,7 +100,7 @@ function silhouettePath(): Path2D {
     const hw = SLEEVE_W / 2;
     p.moveTo(s.ax + nx * hw, s.ay + ny * hw);
     p.lineTo(s.bx + nx * hw, s.by + ny * hw);
-    p.arc(s.bx, s.by, hw, Math.atan2(ny, nx), Math.atan2(-ny, -nx), false);
+    p.arc(s.bx, s.by, hw, Math.atan2(ny, nx), Math.atan2(-ny, -nx), true);
     p.lineTo(s.ax - nx * hw, s.ay - ny * hw);
     p.closePath();
   }
@@ -396,9 +396,13 @@ export function renderSweater(ctx: CanvasRenderingContext2D, state: SweaterState
   ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
   const silhouette = silhouettePath();
 
-  // Base fills.
+  // Base fills: vertical gradient so the fabric reads as lit, not flat.
   ctx.save();
-  ctx.fillStyle = hsl(state.baseHue, 65, 42);
+  const baseGrad = ctx.createLinearGradient(0, BODY.y, 0, BODY.y + BODY.h);
+  baseGrad.addColorStop(0, hsl(state.baseHue, 65, 48));
+  baseGrad.addColorStop(0.5, hsl(state.baseHue, 65, 43));
+  baseGrad.addColorStop(1, hsl(state.baseHue, 65, 37));
+  ctx.fillStyle = baseGrad;
   ctx.fill(silhouette);
   ctx.restore();
 
@@ -406,20 +410,24 @@ export function renderSweater(ctx: CanvasRenderingContext2D, state: SweaterState
   ctx.save();
   ctx.clip(silhouette);
   const rnd = mulberry32(state.seed);
-  ctx.lineWidth = 2;
   for (let row = 0; row * 14 < BODY.h + 60; row++) {
     const y = BODY.y - 10 + row * 14;
     const offset = row % 2 === 0 ? 0 : 6;
     for (let x = BODY.x - 100; x < BODY.x + BODY.w + 100; x += 12) {
       const light = 38 + rnd() * 12;
       ctx.strokeStyle = hsl(state.baseHue, 60, light);
+      ctx.globalAlpha = 0.35 + rnd() * 0.4;
+      ctx.lineWidth = 1.5 + rnd();
+      const jx = (rnd() - 0.5) * 3;
+      const jy = (rnd() - 0.5) * 2;
       ctx.beginPath();
-      ctx.moveTo(x + offset, y);
-      ctx.lineTo(x + offset + 6, y + 7);
-      ctx.lineTo(x + offset + 12, y);
+      ctx.moveTo(x + offset + jx, y + jy);
+      ctx.lineTo(x + offset + 6 + jx, y + 7 + jy);
+      ctx.lineTo(x + offset + 12 + jx, y + jy);
       ctx.stroke();
     }
   }
+  ctx.globalAlpha = 1;
   // Mismatched sleeves keep their own hue.
   if (state.mismatched) {
     for (const s of SLEEVES) {
@@ -449,6 +457,21 @@ export function renderSweater(ctx: CanvasRenderingContext2D, state: SweaterState
     ctx.arc(p.x, p.y, 1.5, 0, Math.PI * 2);
     ctx.fill();
   }
+
+  // Vignette: darkens toward every edge (body and sleeves) for volume.
+  const cx = BODY.x + BODY.w / 2;
+  const cy = BODY.y + BODY.h / 2;
+  const vig = ctx.createRadialGradient(cx, cy, 120, cx, cy, 420);
+  vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  vig.addColorStop(1, 'rgba(0, 0, 0, 0.28)');
+  ctx.fillStyle = vig;
+  ctx.fill(silhouette);
+  // Soft light from above.
+  const topLight = ctx.createLinearGradient(0, BODY.y, 0, BODY.y + 180);
+  topLight.addColorStop(0, 'rgba(255, 255, 255, 0.1)');
+  topLight.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = topLight;
+  ctx.fill(silhouette);
   ctx.restore();
 
   // Motifs and sparkles (clipped to the sweater).
@@ -489,10 +512,14 @@ export function renderSweater(ctx: CanvasRenderingContext2D, state: SweaterState
   }
   ctx.restore();
 
-  // Outline.
+  // Outline: wide soft pass under a thin crisp one, so the edge looks
+  // stitched rather than vector-drawn.
   ctx.save();
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.15)';
+  ctx.lineWidth = 9;
+  ctx.stroke(silhouette);
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 2;
   ctx.stroke(silhouette);
   ctx.restore();
 }
