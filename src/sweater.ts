@@ -75,6 +75,19 @@ const SLEEVES = [
 ];
 const SLEEVE_W = 70;
 
+// Offscreen canvas for measuring text motif widths.
+const measureCtx = (
+  typeof document !== 'undefined'
+    ? document.createElement('canvas')
+    : { getContext: () => null }
+).getContext('2d') as CanvasRenderingContext2D | null;
+
+function textWidth(text: string, font: string, size: number): number {
+  if (!measureCtx) return text.length * size * 0.28;
+  measureCtx.font = `bold ${size * 0.5}px ${font}`;
+  return measureCtx.measureText(text).width;
+}
+
 function silhouettePath(): Path2D {
   const p = new Path2D();
   p.roundRect(BODY.x, BODY.y, BODY.w, BODY.h, 18);
@@ -134,16 +147,25 @@ export function generateSweater(seed: number, level: number): SweaterState {
     const kind: MotifKind =
       kindRoll < 0.3 ? 'text' : kindRoll < 0.45 ? 'reindeer' : kindRoll < 0.6 ? 'snowflake' : kindRoll < 0.7 ? 'tree' : kindRoll < 0.8 ? 'snowman' : kindRoll < 0.9 ? 'candy' : kindRoll < 0.95 ? 'bell' : 'santa';
     const hue = Math.floor(rnd() * 360);
+    const size = 34 + rnd() * 26;
+    const font = kind === 'text' ? FONTS[Math.floor(rnd() * FONTS.length)] : undefined;
+    const text = kind === 'text' ? TEXTS[Math.floor(rnd() * TEXTS.length)] : undefined;
+    // Text must fit fully inside the body, or the silhouette clip cuts the glyphs.
+    if (kind === 'text' && (onSleeve || pos.y < BODY.y + 45)) continue;
+    if (kind === 'text') {
+      const w = textWidth(text!, font!, size);
+      if (pos.x - w / 2 < BODY.x + 6 || pos.x + w / 2 > BODY.x + BODY.w - 6) continue;
+    }
     motifs.push({
       kind,
       x: pos.x,
       y: pos.y,
-      size: 34 + rnd() * 26,
+      size,
       rot: (rnd() - 0.5) * distortion * 1.2,
       scale: 1 + (rnd() - 0.5) * distortion * 0.6,
       color: hsl(hue, 80 + Math.floor(rnd() * 20), 45 + Math.floor(rnd() * 20)),
-      text: kind === 'text' ? TEXTS[Math.floor(rnd() * TEXTS.length)] : undefined,
-      font: kind === 'text' ? FONTS[Math.floor(rnd() * FONTS.length)] : undefined,
+      text,
+      font,
     });
   }
 
