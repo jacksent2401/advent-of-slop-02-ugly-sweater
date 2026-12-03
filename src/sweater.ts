@@ -96,10 +96,12 @@ function sleevePath(s: (typeof SLEEVES)[number]): Path2D {
   const nx = -dy / len;
   const ny = dx / len;
   const hw = SLEEVE_W / 2;
-  p.moveTo(s.ax + nx * hw, s.ay + ny * hw);
-  p.lineTo(s.bx + nx * hw, s.by + ny * hw);
-  p.arc(s.bx, s.by, hw, Math.atan2(ny, nx), Math.atan2(-ny, -nx), true);
-  p.lineTo(s.ax - nx * hw, s.ay - ny * hw);
+  // Wound opposite to bodyPath so the silhouette's nonzero fill/clip keeps
+  // the sleeve-body overlap solid (opposite windings cancel to zero there).
+  p.moveTo(s.ax - nx * hw, s.ay - ny * hw);
+  p.lineTo(s.bx - nx * hw, s.by - ny * hw);
+  p.arc(s.bx, s.by, hw, Math.atan2(-ny, -nx), Math.atan2(ny, nx), false);
+  p.lineTo(s.ax + nx * hw, s.ay + ny * hw);
   p.closePath();
   return p;
 }
