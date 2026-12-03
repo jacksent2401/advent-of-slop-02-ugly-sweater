@@ -124,6 +124,29 @@ function bodyPath(): Path2D {
 }
 
 // Raglan seam: diagonal from the collar edge down to the underarm.
+function drawKnit(ctx: CanvasRenderingContext2D, state: SweaterState) {
+  const rnd = mulberry32(state.seed);
+  for (let row = 0; row * 14 < BODY.h + 60; row++) {
+    const y = BODY.y - 10 + row * 14;
+    const offset = row % 2 === 0 ? 0 : 6;
+    for (let x = BODY.x - 100; x < BODY.x + BODY.w + 100; x += 12) {
+      // Stitches follow the fabric's vertical gradient, so the knit reads as one woven piece.
+      const light = 37 + (1 - (y - BODY.y) / BODY.h) * 11 + rnd() * 12;
+      ctx.strokeStyle = hsl(state.baseHue, 60, light);
+      ctx.globalAlpha = 0.35 + rnd() * 0.4;
+      ctx.lineWidth = 1.5 + rnd();
+      const jx = (rnd() - 0.5) * 3;
+      const jy = (rnd() - 0.5) * 2;
+      ctx.beginPath();
+      ctx.moveTo(x + offset + jx, y + jy);
+      ctx.lineTo(x + offset + 6 + jx, y + 7 + jy);
+      ctx.lineTo(x + offset + 12 + jx, y + jy);
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
 function raglanSeam(s: (typeof SLEEVES)[number]): { x1: number; y1: number; cx: number; cy: number; x2: number; y2: number } {
   const cx0 = BODY.x + BODY.w / 2;
   const left = s.ax < cx0;
@@ -443,47 +466,42 @@ export function renderSweater(ctx: CanvasRenderingContext2D, state: SweaterState
   // Knit texture.
   ctx.save();
   ctx.clip(silhouette);
-  const rnd = mulberry32(state.seed);
-  for (let row = 0; row * 14 < BODY.h + 60; row++) {
-    const y = BODY.y - 10 + row * 14;
-    const offset = row % 2 === 0 ? 0 : 6;
-    for (let x = BODY.x - 100; x < BODY.x + BODY.w + 100; x += 12) {
-      // Stitches follow the fabric's vertical gradient, so the knit reads as one woven piece.
-      const light = 37 + (1 - (y - BODY.y) / BODY.h) * 11 + rnd() * 12;
-      ctx.strokeStyle = hsl(state.baseHue, 60, light);
-      ctx.globalAlpha = 0.35 + rnd() * 0.4;
-      ctx.lineWidth = 1.5 + rnd();
-      const jx = (rnd() - 0.5) * 3;
-      const jy = (rnd() - 0.5) * 2;
+  drawKnit(ctx, state);
+  ctx.restore();
+
+  // Raglan seams: collar edge to underarm, so sleeves read as set-in pieces.
+  const raglan = () => {
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.16)';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    for (const s of SLEEVES) {
+      const r = raglanSeam(s);
       ctx.beginPath();
-      ctx.moveTo(x + offset + jx, y + jy);
-      ctx.lineTo(x + offset + 6 + jx, y + 7 + jy);
-      ctx.lineTo(x + offset + 12 + jx, y + jy);
+      ctx.moveTo(r.x1, r.y1);
+      ctx.quadraticCurveTo(r.cx, r.cy, r.x2, r.y2);
       ctx.stroke();
     }
-  }
-  ctx.globalAlpha = 1;
-  // Raglan seams: collar edge to underarm, so sleeves read as set-in pieces.
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.16)';
-  ctx.lineWidth = 5;
-  ctx.lineCap = 'round';
-  for (const s of SLEEVES) {
-    const r = raglanSeam(s);
-    ctx.beginPath();
-    ctx.moveTo(r.x1, r.y1);
-    ctx.quadraticCurveTo(r.cx, r.cy, r.x2, r.y2);
-    ctx.stroke();
-  }
-  ctx.lineCap = 'butt';
+    ctx.lineCap = 'butt';
+  };
+  raglan();
   // Mismatched sleeves keep their own hue.
   if (state.mismatched) {
+    const body = bodyPath();
     for (const s of SLEEVES) {
       const sp = sleevePath(s);
+      // Even-odd clip of body + sleeve: the overlap (sleeve cap over the
+      // body) is cut out, so the body stays on top and no cap edge shows.
+      const clip = new Path2D();
+      clip.addPath(body);
+      clip.addPath(sp);
+      ctx.save();
+      ctx.clip(clip, 'evenodd');
       const sl = ctx.createLinearGradient(s.ax, s.ay, s.bx, s.by);
       sl.addColorStop(0, hsl(state.sleeveHue, 65, 45));
       sl.addColorStop(1, hsl(state.sleeveHue, 65, 36));
       ctx.fillStyle = sl;
       ctx.fill(sp);
+      ctx.restore();
       // Soft seam where the sleeve meets the body.
       const dx = s.bx - s.ax;
       const dy = s.by - s.ay;
@@ -498,6 +516,22 @@ export function renderSweater(ctx: CanvasRenderingContext2D, state: SweaterState
       ctx.lineTo(s.ax - nx * hw, s.ay - ny * hw);
       ctx.stroke();
     }
+  }
+  // The mismatched sleeves painted over the body; re-paint the body on top
+  // so its fabric covers the sleeve caps in the overlap region.
+  if (state.mismatched) {
+    const body = bodyPath();
+    ctx.save();
+    ctx.clip(body);
+    const bodyGrad = ctx.createLinearGradient(0, BODY.y, 0, BODY.y + BODY.h);
+    bodyGrad.addColorStop(0, hsl(state.baseHue, 65, 48));
+    bodyGrad.addColorStop(0.5, hsl(state.baseHue, 65, 43));
+    bodyGrad.addColorStop(1, hsl(state.baseHue, 65, 37));
+    ctx.fillStyle = bodyGrad;
+    ctx.fill(body);
+    drawKnit(ctx, state);
+    ctx.restore();
+    raglan();
   }
   // Pilling.
   for (const p of state.pills) {
